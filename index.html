@@ -1,0 +1,763 @@
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Трэнажор па геаметрыі</title>
+<style>
+  /* Layout concept: single scrolling "page" app, three stacked views (спіс работ → выбар варыянта і задач → трэніроўка з таймерам), styled like a squared exercise-book page with red check-pen accents. */
+  :root{
+    --bg:#f3f1ea;
+    --paper:#fffdf8;
+    --grid:#cdd9ea;
+    --ink:#262220;
+    --muted:#73685f;
+    --accent:#c0392b;
+    --accent-ink:#ffffff;
+    --blue:#2f5fa8;
+    --line:#e4ddd0;
+    --ok-bg:#e9f3e6;
+    --ok-ink:#2f6e3e;
+    --warn-bg:#f7ecd9;
+    --warn-ink:#8a5a16;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#1b1a17;
+      --paper:#242220;
+      --grid:#33382f;
+      --ink:#efe9e0;
+      --muted:#a79e91;
+      --accent:#e2574c;
+      --accent-ink:#201210;
+      --blue:#7fa6e0;
+      --line:#38342d;
+      --ok-bg:#1f3022;
+      --ok-ink:#8fd19e;
+      --warn-bg:#352a16;
+      --warn-ink:#e3b568;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#1b1a17;
+    --paper:#242220;
+    --grid:#33382f;
+    --ink:#efe9e0;
+    --muted:#a79e91;
+    --accent:#e2574c;
+    --accent-ink:#201210;
+    --blue:#7fa6e0;
+    --line:#38342d;
+    --ok-bg:#1f3022;
+    --ok-ink:#8fd19e;
+    --warn-bg:#352a16;
+    --warn-ink:#e3b568;
+    color-scheme: dark;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 27px, var(--grid) 27px 28px),
+      repeating-linear-gradient(90deg, transparent 0 27px, var(--grid) 27px 28px),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Inter",system-ui,sans-serif;
+    padding-left:max(16px, env(safe-area-inset-left,0px));
+    padding-right:max(16px, env(safe-area-inset-right,0px));
+    padding-block:16px 40px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  h1,h2,h3{font-family:"Space Grotesk","Inter",sans-serif; margin:0; text-wrap:balance}
+  .brand{font-family:"Caveat",cursive; font-weight:700}
+  .mono{font-family:"JetBrains Mono",ui-monospace,monospace; font-variant-numeric:tabular-nums}
+
+  .wrap{max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:14px}
+
+  .app-header{display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:6px 2px 2px}
+  .app-header .title{font-size:1.7rem; color:var(--accent); line-height:1}
+  .app-header .stat{font-size:.78rem; color:var(--muted); text-align:right}
+  .app-header .stat b{color:var(--ink); font-family:"JetBrains Mono",monospace}
+  .subtitle{color:var(--muted); font-size:.92rem; margin-top:-8px; padding:0 2px}
+
+  .card{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:14px;
+    box-shadow:0 1px 0 var(--line);
+    overflow:hidden;
+  }
+
+  .chapter-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 16px; cursor:pointer; gap:10px;
+  }
+  .chapter-head h2{font-size:1rem}
+  .chapter-head .chip{
+    font-family:"JetBrains Mono",monospace; font-size:.72rem; color:var(--muted);
+    border:1px solid var(--line); border-radius:999px; padding:2px 8px; flex:none;
+  }
+  .chapter-head .arrow{transition:transform .2s ease; color:var(--muted); flex:none}
+  .chapter.open .chapter-head .arrow{transform:rotate(90deg)}
+  .chapter .work-list{display:none; border-top:1px solid var(--line)}
+  .chapter.open .work-list{display:block}
+
+  .work-row{
+    display:flex; align-items:center; gap:12px; width:100%;
+    padding:12px 16px; border:0; background:transparent; text-align:left;
+    color:inherit; font:inherit; cursor:pointer; border-top:1px solid var(--line);
+  }
+  .work-row:first-child{border-top:0}
+  .work-row:active{background:var(--bg)}
+  .badge{
+    flex:none; min-width:2.6em; text-align:center; font-family:"JetBrains Mono",monospace;
+    font-size:.78rem; font-weight:700; padding:5px 7px; border-radius:8px;
+  }
+  .badge.sam{background:color-mix(in srgb, var(--blue) 16%, transparent); color:var(--blue)}
+  .badge.kontr{background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--accent)}
+  .badge.test{background:color-mix(in srgb, var(--warn-ink) 20%, transparent); color:var(--warn-ink)}
+  .work-row .wtitle{flex:1; min-width:0}
+  .work-row .wtitle .name{font-size:.95rem}
+  .work-row .wtitle .sub{font-size:.78rem; color:var(--muted)}
+  .work-row .chev{color:var(--muted); flex:none}
+
+  .btn{
+    font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line);
+    background:var(--paper); color:var(--ink); padding:10px 16px; cursor:pointer;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+  .btn.primary:disabled{opacity:.4; cursor:not-allowed}
+  .btn.ghost{background:transparent; border-color:transparent; color:var(--blue); padding:8px 4px}
+  .btn.small{padding:7px 11px; font-size:.82rem}
+
+  .backrow{display:flex; align-items:center; gap:8px; padding:0 2px}
+  .backrow .btn.ghost{display:flex; align-items:center; gap:6px}
+
+  .work-head{padding:14px 16px 4px}
+  .work-head .eyebrow{font-size:.78rem; color:var(--muted)}
+  .work-head h2{font-size:1.25rem; margin-top:2px}
+
+  .variant-row{display:flex; flex-wrap:wrap; gap:8px; padding:12px 16px}
+  .vpill{
+    font-family:"JetBrains Mono",monospace; font-size:.85rem; font-weight:700;
+    border:1.5px solid var(--line); border-radius:10px; background:var(--paper);
+    color:var(--muted); padding:8px 14px; cursor:pointer;
+  }
+  .vpill.active{border-color:var(--accent); color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, transparent)}
+
+  .hint{font-size:.82rem; color:var(--muted); padding:0 16px 10px}
+
+  .task-pick{display:flex; gap:12px; padding:12px 16px; border-top:1px solid var(--line)}
+  .task-pick:first-of-type{border-top:0}
+  .task-pick.solved{background:color-mix(in srgb, var(--ok-bg) 55%, transparent)}
+  .task-pick input{margin-top:3px; width:19px; height:19px; accent-color:var(--accent); flex:none}
+  .task-pick .tnum{
+    flex:none; font-family:"JetBrains Mono",monospace; font-weight:700; color:var(--muted);
+    width:1.6em;
+  }
+  .task-pick .ttext{min-width:0; font-size:.92rem; line-height:1.45; display:block}
+  .task-pick.disabled{opacity:.4}
+  .task-pick label{display:flex; gap:12px; width:100%; cursor:pointer}
+  .solved-chip{
+    display:inline-flex; align-items:center; gap:4px; font-size:.72rem; font-weight:700;
+    color:var(--ok-ink); background:var(--ok-bg); padding:3px 8px; border-radius:999px;
+    margin-top:6px; white-space:nowrap;
+  }
+
+  .picker-foot{
+    position:sticky; bottom:max(10px, env(safe-area-inset-bottom,0px));
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:var(--paper); border:1px solid var(--line); border-radius:14px;
+    padding:12px 14px; margin-top:4px;
+  }
+  .picker-foot .count{font-size:.86rem; color:var(--muted)}
+  .picker-foot .count b{color:var(--ink); font-family:"JetBrains Mono",monospace}
+
+  .timer-card{padding:16px; display:flex; flex-direction:column; gap:12px; align-items:center}
+  .timer-display{font-size:3rem; font-weight:700; letter-spacing:.02em}
+  .timer-display.low{color:var(--accent)}
+  .presets{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
+  .timer-controls{display:flex; gap:10px}
+  .timer-ring{position:relative; width:150px; height:150px; display:grid; place-items:center}
+  .timer-ring svg{transform:rotate(-90deg); width:150px; height:150px}
+  .timer-ring circle{fill:none; stroke-width:8}
+  .timer-ring .track{stroke:var(--grid)}
+  .timer-ring .prog{stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset 1s linear}
+  .timer-ring .timer-display{position:absolute}
+
+  .task-card{padding:14px 16px}
+  .task-card + .task-card{margin-top:12px}
+  .task-card .thead{display:flex; align-items:center; gap:10px; margin-bottom:8px}
+  .task-card .tnum{
+    font-family:"JetBrains Mono",monospace; font-weight:700; color:var(--accent-ink);
+    background:var(--accent); width:1.9em; height:1.9em; border-radius:8px;
+    display:grid; place-items:center; flex:none; font-size:.95rem;
+  }
+  .task-card .variant-tag{font-size:.78rem; color:var(--muted); font-family:"JetBrains Mono",monospace}
+  .task-card .tnum.solved{background:var(--ok-ink)}
+  .task-card .body{font-size:1rem; line-height:1.55}
+  .task-figure{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:8px; background:var(--paper); display:inline-block; max-width:100%}
+  .task-figure img{display:block; max-width:100%; height:auto; border-radius:4px}
+  .pick-figure-badge{
+    display:inline-flex; align-items:center; gap:4px; font-size:.72rem; font-weight:700;
+    color:var(--blue); background:color-mix(in srgb, var(--blue) 14%, transparent);
+    padding:3px 8px; border-radius:999px; margin-top:6px; white-space:nowrap;
+  }
+  .answer-row{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+  .answer-row input{
+    flex:1; min-width:140px; padding:9px 12px; border-radius:9px; border:1.5px solid var(--line);
+    background:var(--paper); color:var(--ink); font:inherit;
+  }
+  .answer-row input:focus{outline:2px solid var(--blue); outline-offset:1px}
+  .check-feedback{margin-top:8px; font-size:.88rem; font-weight:600}
+  .check-feedback.correct{color:var(--ok-ink)}
+  .check-feedback.wrong{color:var(--accent)}
+  .check-feedback.warn{color:var(--warn-ink)}
+  .task-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+  .task-card .answer-btn{margin-top:0}
+  .answer-panel{
+    margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--ok-bg); color:var(--ok-ink);
+    font-size:.92rem; line-height:1.5;
+  }
+  .answer-panel.none{background:var(--warn-bg); color:var(--warn-ink)}
+
+  .finish-row{display:flex; justify-content:center; padding:4px 0 10px}
+
+  .empty-note{padding:16px; color:var(--muted); font-size:.9rem; text-align:center}
+
+  [hidden]{display:none!important}
+
+  @media (max-width:420px){
+    .app-header .title{font-size:1.45rem}
+    .timer-display{font-size:2.3rem}
+  }
+</style>
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['$','$']], displayMath: [['$$','$$']] },
+    options: { skipHtmlTags: ['script','noscript','style','textarea','pre','code'] },
+    startup: { typeset: false }
+  };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.js" id="mathjax-script"></script>
+
+<div class="wrap">
+
+  <div class="app-header">
+    <div class="title brand">Трэнажор па геаметрыі</div>
+    <div class="stat">8 клас<br><b id="statDone">0</b> трэніровак<br><b id="statSolved">0</b> задач вырашана</div>
+  </div>
+  <div class="subtitle" id="subtitle">Абяры самастойную, кантрольную работу ці тэст, варыянт і 2–3 задачы для трэніроўкі.</div>
+
+  <!-- VIEW: HOME -->
+  <div id="view-home"></div>
+
+  <!-- VIEW: WORK PICKER -->
+  <div id="view-work" hidden>
+    <div class="backrow">
+      <button class="btn ghost" id="backToHome">&larr; Да спіса работ</button>
+    </div>
+    <div class="card">
+      <div class="work-head">
+        <div class="eyebrow" id="workChapter"></div>
+        <h2 id="workTitle"></h2>
+      </div>
+      <div class="variant-row" id="variantRow"></div>
+      <div class="hint">Пазначце <b>2 ці 3</b> задачы, якія будзеце рашаць.</div>
+      <div id="taskPickList"></div>
+    </div>
+    <div class="picker-foot">
+      <div class="count">Абрана: <b id="pickCount">0</b>/3</div>
+      <button class="btn primary" id="startSession" disabled>Пачаць трэніроўку</button>
+    </div>
+  </div>
+
+  <!-- VIEW: SESSION -->
+  <div id="view-session" hidden>
+    <div class="backrow">
+      <button class="btn ghost" id="backToWork">&larr; Змяніць задачы</button>
+    </div>
+    <div class="card timer-card">
+      <div class="timer-ring">
+        <svg viewBox="0 0 150 150">
+          <circle class="track" cx="75" cy="75" r="66"></circle>
+          <circle class="prog" id="timerArc" cx="75" cy="75" r="66"></circle>
+        </svg>
+        <div class="timer-display mono" id="timerDisplay">10:00</div>
+      </div>
+      <div class="presets" id="timerPresets"></div>
+      <div class="timer-controls">
+        <button class="btn primary" id="timerStart">Старт</button>
+        <button class="btn" id="timerReset">Скід</button>
+      </div>
+    </div>
+
+    <div id="taskCards"></div>
+
+    <div class="finish-row">
+      <button class="btn primary" id="finishSession">Завяршыць трэніроўку</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var DATA = null;
+  var STORE_KEY = "geometry8_trainer_v1";
+  var state = {
+    chapterOpen: {},
+    work: null,       // current work object
+    variant: null,    // "1".."6"
+    picked: [],       // selected task numbers (ints)
+    session: null,    // {tasks:[{num,text}], answers:{num:text}}
+    timer: {duration: 600, remaining: 600, running:false, handle:null}
+  };
+
+  function safeGet(key, fallback){
+    try{ var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+    catch(e){ return fallback; }
+  }
+  function safeSet(key, val){
+    try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
+  }
+  var stats = safeGet(STORE_KEY, {done:0});
+
+  var PROGRESS_KEY = "geometry8_trainer_progress_v1";
+  var progress = safeGet(PROGRESS_KEY, {});
+  function taskKey(workId, variant, num){ return workId+":"+variant+":"+num; }
+  function isSolved(workId, variant, num){ return !!progress[taskKey(workId, variant, num)]; }
+  function setSolved(workId, variant, num, val){
+    var k = taskKey(workId, variant, num);
+    if(val) progress[k] = {ts: Date.now()}; else delete progress[k];
+    safeSet(PROGRESS_KEY, progress);
+  }
+  function workTotals(work){
+    var total=0, solved=0;
+    Object.keys(work.variants).forEach(function(v){
+      work.variants[v].forEach(function(t){
+        total++;
+        if(isSolved(work.id, v, t.num)) solved++;
+      });
+    });
+    return {total:total, solved:solved};
+  }
+  function totalSolvedOverall(){
+    return Object.keys(progress).length;
+  }
+
+  // ---------- ANSWER CHECKING ----------
+  function isComplexAnswer(ans){
+    return !ans || /[$\\]/.test(ans);
+  }
+  function canonToken(s){
+    s = s.trim().toLowerCase();
+    s = s.replace(/[–—−]/g, "-");
+    s = s.replace(/\s+/g, "");
+    s = s.replace(/\.+$/, "");
+    var m = s.match(/^\(?([a-zа-я])\)?$/);
+    if(m) return m[1];
+    s = s.replace(/[()]/g, "");
+    return s;
+  }
+  function canonAnswer(s){
+    if(!s) return [];
+    return s.replace(/\.+$/, "").split(/[;,]+/).map(canonToken).filter(Boolean).sort();
+  }
+  function answersEqual(correct, input){
+    var a = canonAnswer(correct), b = canonAnswer(input);
+    if(a.length === 0 || b.length === 0 || a.length !== b.length) return false;
+    for(var i=0;i<a.length;i++) if(a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function escapeHtml(s){
+    return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+  function renderText(s){
+    return escapeHtml(s || "").replace(/\n/g,"<br>");
+  }
+  function typeset(el){
+    if(window.MathJax && MathJax.typesetPromise){
+      MathJax.typesetPromise([el]).catch(function(){});
+    }
+  }
+
+  function el(tag, cls, html){
+    var e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(html !== undefined) e.innerHTML = html;
+    return e;
+  }
+
+  function showView(name){
+    ["home","work","session"].forEach(function(v){
+      document.getElementById("view-"+v).hidden = (v !== name);
+    });
+    window.scrollTo(0,0);
+  }
+
+  // ---------- HOME ----------
+  function renderHome(){
+    document.getElementById("statDone").textContent = stats.done || 0;
+    document.getElementById("statSolved").textContent = totalSolvedOverall();
+    var root = document.getElementById("view-home");
+    root.innerHTML = "";
+    DATA.chapters.forEach(function(ch, idx){
+      var isOpen = state.chapterOpen[ch.num] !== undefined ? state.chapterOpen[ch.num] : (idx === 0);
+      state.chapterOpen[ch.num] = isOpen;
+      var card = el("div", "card chapter" + (isOpen ? " open" : ""));
+      var head = el("div", "chapter-head");
+      head.innerHTML =
+        '<h2>'+escapeHtml(ch.title)+'</h2>' +
+        '<span class="chip">'+ch.works.length+' раб.</span>' +
+        '<svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>';
+      head.addEventListener("click", function(){
+        state.chapterOpen[ch.num] = !card.classList.contains("open");
+        card.classList.toggle("open");
+      });
+      card.appendChild(head);
+      var list = el("div", "work-list");
+      ch.works.forEach(function(w){
+        var row = el("button", "work-row");
+        var badgeCls = "badge " + w.type;
+        var badgeTxt = (w.type === "kontr" ? "КР " : w.type === "test" ? "Тэст " : "СР ") + w.code;
+        var tot = workTotals(w);
+        var progressTxt = tot.solved ? (" · вырашана "+tot.solved+"/"+tot.total) : "";
+        var vCount = Object.keys(w.variants).length;
+        var titleTxt = w.title ? escapeHtml(w.title) : badgeTxt;
+        row.innerHTML =
+          '<span class="'+badgeCls+'">'+badgeTxt+'</span>' +
+          '<span class="wtitle"><span class="name">'+titleTxt+'</span>' +
+          '<br><span class="sub">'+vCount+' вар. · '+ (w.variants["1"] ? w.variants["1"].length : 0) +' задач'+progressTxt+'</span></span>' +
+          '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>';
+        row.addEventListener("click", function(){ openWork(ch, w); });
+        list.appendChild(row);
+      });
+      card.appendChild(list);
+      root.appendChild(card);
+    });
+    typeset(root);
+  }
+
+  // ---------- WORK / PICKER ----------
+  function openWork(chapter, work){
+    state.work = work;
+    state.chapterTitle = chapter.title;
+    state.variant = "1";
+    state.picked = [];
+    document.getElementById("workChapter").textContent = chapter.title;
+    var heading = (work.type === "kontr" ? "Кантрольная работа " : work.type === "test" ? "Тэст " : "Самастойная работа ") + work.code;
+    if(work.title) heading += ". " + work.title;
+    document.getElementById("workTitle").textContent = heading;
+    renderVariantRow();
+    renderTaskPick();
+    showView("work");
+    typeset(document.getElementById("view-work").querySelector(".work-head"));
+  }
+
+  function renderVariantRow(){
+    var row = document.getElementById("variantRow");
+    row.innerHTML = "";
+    var vCount = Object.keys(state.work.variants).length;
+    for(var i=1;i<=vCount;i++){
+      var v = String(i);
+      var btn = el("button", "vpill" + (state.variant===v ? " active":""), "Варыянт "+v);
+      btn.addEventListener("click", function(vv){ return function(){
+        state.variant = vv;
+        state.picked = [];
+        renderVariantRow();
+        renderTaskPick();
+      };}(v));
+      row.appendChild(btn);
+    }
+  }
+
+  function renderTaskPick(){
+    var list = document.getElementById("taskPickList");
+    list.innerHTML = "";
+    var tasks = state.work.variants[state.variant] || [];
+    tasks.forEach(function(t){
+      var solved = isSolved(state.work.id, state.variant, t.num);
+      var row = el("div", "task-pick" + (solved ? " solved" : ""));
+      var id = "pick_"+t.num;
+      row.innerHTML =
+        '<label>' +
+          '<input type="checkbox" id="'+id+'" data-num="'+t.num+'"'+(state.picked.indexOf(t.num)!==-1?' checked':'')+'>' +
+          '<span class="tnum">'+t.num+'.</span>' +
+          '<span class="ttext">'+renderText(t.text)+
+            (t.image ? '<span class="pick-figure-badge">🖼 ёсць ілюстрацыя</span>' : '') +
+            (solved ? '<span class="solved-chip">✓ раней рашана</span>' : '') +
+          '</span>' +
+        '</label>';
+      list.appendChild(row);
+    });
+    typeset(list);
+    updatePickCount();
+    list.querySelectorAll("input[type=checkbox]").forEach(function(cb){
+      cb.addEventListener("change", function(){
+        var num = cb.dataset.num;
+        if(cb.checked){
+          if(state.picked.length >= 3){ cb.checked = false; return; }
+          state.picked.push(num);
+        } else {
+          state.picked = state.picked.filter(function(n){return n!==num;});
+        }
+        updatePickCount();
+      });
+    });
+  }
+
+  function updatePickCount(){
+    document.getElementById("pickCount").textContent = state.picked.length;
+    var startBtn = document.getElementById("startSession");
+    startBtn.disabled = !(state.picked.length === 2 || state.picked.length === 3);
+    var list = document.getElementById("taskPickList");
+    list.querySelectorAll(".task-pick").forEach(function(row){
+      var cb = row.querySelector("input");
+      var checked = cb.checked;
+      row.classList.toggle("disabled", !checked && state.picked.length >= 3);
+      cb.disabled = !checked && state.picked.length >= 3;
+    });
+  }
+
+  // ---------- SESSION ----------
+  function startSession(){
+    var tasks = state.work.variants[state.variant];
+    var answers = state.work.answers[state.variant] || {};
+    var chosen = tasks.filter(function(t){ return state.picked.indexOf(t.num) !== -1; });
+    var wl = (state.work.type === "kontr" ? "КР " : state.work.type === "test" ? "Тэст " : "СР ") + state.work.code;
+    state.session = {
+      workLabel: wl + ", варыянт " + state.variant,
+      tasks: chosen,
+      answers: answers
+    };
+    renderSession();
+    resetTimer(state.timer.duration);
+    showView("session");
+  }
+
+  function renderSession(){
+    var root = document.getElementById("taskCards");
+    root.innerHTML = "";
+    var workId = state.work.id, variant = state.variant;
+    state.session.tasks.forEach(function(t){
+      var card = el("div", "card task-card");
+      var ans = state.session.answers[String(t.num)];
+      var complex = isComplexAnswer(ans);
+      var solvedNow = isSolved(workId, variant, t.num);
+
+      var html =
+        '<div class="thead">' +
+          '<span class="tnum'+(solvedNow?" solved":"")+'">'+t.num+'</span>' +
+          '<span class="variant-tag">'+state.session.workLabel+'</span>' +
+          (solvedNow ? '<span class="solved-chip">✓ Рашана</span>' : '') +
+        '</div>' +
+        '<div class="body">'+renderText(t.text)+'</div>' +
+        (t.image ? '<div class="task-figure"><img src="'+t.image+'" alt="Ілюстрацыя да задачы '+t.num+'" loading="lazy"></div>' : '');
+
+      if(!complex){
+        html +=
+          '<div class="answer-row">' +
+            '<input type="text" class="answer-input" placeholder="Твой адказ" inputmode="text" autocomplete="off">' +
+            '<button class="btn small primary check-btn">Праверыць</button>' +
+          '</div>' +
+          '<div class="check-feedback" hidden></div>';
+      }
+
+      html +=
+        '<div class="task-actions">' +
+          '<button class="btn small answer-btn">Паказаць адказ</button>' +
+          '<button class="btn small mark-btn">'+(solvedNow ? "Зняць адзнаку" : "Пазначыць вырашанай")+'</button>' +
+        '</div>' +
+        '<div class="answer-panel'+(ans?"":" none")+'" hidden>'+
+          (ans ? renderText(ans) : "Для гэтай задачы (пабудова графіка / доказ) гатовага адказу ў кнізе няма — пакажы рашэнне настаўніку.") +
+        '</div>';
+
+      card.innerHTML = html;
+
+      var tnumEl = card.querySelector(".tnum");
+      var chipHolder = card.querySelector(".thead");
+      var btn = card.querySelector(".answer-btn");
+      var panel = card.querySelector(".answer-panel");
+      var markBtn = card.querySelector(".mark-btn");
+
+      btn.addEventListener("click", function(){
+        panel.hidden = !panel.hidden;
+        btn.textContent = panel.hidden ? "Паказаць адказ" : "Схаваць адказ";
+        if(!panel.hidden) typeset(panel);
+      });
+
+      function refreshSolvedUi(val){
+        tnumEl.classList.toggle("solved", val);
+        markBtn.textContent = val ? "Зняць адзнаку" : "Пазначыць вырашанай";
+        var existingChip = chipHolder.querySelector(".solved-chip");
+        if(val && !existingChip){
+          chipHolder.insertAdjacentHTML("beforeend", '<span class="solved-chip">✓ Рашана</span>');
+        } else if(!val && existingChip){
+          existingChip.remove();
+        }
+      }
+
+      markBtn.addEventListener("click", function(){
+        var val = !isSolved(workId, variant, t.num);
+        setSolved(workId, variant, t.num, val);
+        refreshSolvedUi(val);
+      });
+
+      if(!complex){
+        var input = card.querySelector(".answer-input");
+        var checkBtn = card.querySelector(".check-btn");
+        var feedback = card.querySelector(".check-feedback");
+        function doCheck(){
+          var val = input.value;
+          if(!val.trim()){
+            feedback.hidden = false;
+            feedback.className = "check-feedback warn";
+            feedback.textContent = "Спачатку ўвядзі свой адказ.";
+            return;
+          }
+          var ok = answersEqual(ans, val);
+          feedback.hidden = false;
+          if(ok){
+            feedback.className = "check-feedback correct";
+            feedback.textContent = "✅ Правільна!";
+            setSolved(workId, variant, t.num, true);
+            refreshSolvedUi(true);
+          } else {
+            feedback.className = "check-feedback wrong";
+            feedback.textContent = "❌ Пакуль не супадае з адказам у кнізе. Паспрабуй яшчэ раз ці зверся з адказам ніжэй.";
+          }
+        }
+        checkBtn.addEventListener("click", doCheck);
+        input.addEventListener("keydown", function(e){
+          if(e.key === "Enter") doCheck();
+        });
+      }
+
+      root.appendChild(card);
+    });
+    typeset(root);
+  }
+
+  function finishSession(){
+    stats.done = (stats.done||0) + 1;
+    safeSet(STORE_KEY, stats);
+    stopTimer();
+    renderHome();
+    showView("home");
+  }
+
+  // ---------- TIMER ----------
+  var RING_CIRC = 2 * Math.PI * 66;
+  function fmtTime(sec){
+    sec = Math.max(0, sec);
+    var m = Math.floor(sec/60), s = sec%60;
+    return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;
+  }
+  function renderTimer(){
+    var t = state.timer;
+    document.getElementById("timerDisplay").textContent = fmtTime(t.remaining);
+    document.getElementById("timerDisplay").classList.toggle("low", t.remaining <= 30 && t.remaining > 0);
+    var frac = t.duration > 0 ? t.remaining / t.duration : 0;
+    var arc = document.getElementById("timerArc");
+    arc.style.strokeDasharray = RING_CIRC;
+    arc.style.strokeDashoffset = RING_CIRC * (1 - frac);
+  }
+  function resetTimer(duration){
+    stopTimer();
+    state.timer.duration = duration;
+    state.timer.remaining = duration;
+    renderTimer();
+    document.getElementById("timerStart").textContent = "Старт";
+  }
+  function stopTimer(){
+    if(state.timer.handle){ clearInterval(state.timer.handle); state.timer.handle = null; }
+    state.timer.running = false;
+  }
+  function toggleTimer(){
+    var t = state.timer;
+    if(t.running){
+      stopTimer();
+      document.getElementById("timerStart").textContent = "Старт";
+      return;
+    }
+    if(t.remaining <= 0) t.remaining = t.duration;
+    t.running = true;
+    document.getElementById("timerStart").textContent = "Пауза";
+    t.handle = setInterval(function(){
+      t.remaining -= 1;
+      renderTimer();
+      if(t.remaining <= 0){
+        stopTimer();
+        document.getElementById("timerStart").textContent = "Старт";
+        beep();
+      }
+    }, 1000);
+  }
+  function beep(){
+    try{
+      var ctx = new (window.AudioContext||window.webkitAudioContext)();
+      [0,1].forEach(function(i){
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "sine"; o.frequency.value = 880;
+        o.connect(g); g.connect(ctx.destination);
+        var start = ctx.currentTime + i*0.35;
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.exponentialRampToValueAtTime(0.2, start+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, start+0.3);
+        o.start(start); o.stop(start+0.32);
+      });
+    }catch(e){}
+  }
+  function renderPresets(){
+    var row = document.getElementById("timerPresets");
+    row.innerHTML = "";
+    [5,10,15,20].forEach(function(min){
+      var btn = el("button", "btn small", min+" хв");
+      btn.addEventListener("click", function(){ resetTimer(min*60); });
+      row.appendChild(btn);
+    });
+  }
+
+  // ---------- WIRE UP ----------
+  document.getElementById("backToHome").addEventListener("click", function(){ renderHome(); showView("home"); });
+  document.getElementById("backToWork").addEventListener("click", function(){ renderTaskPick(); showView("work"); });
+  document.getElementById("startSession").addEventListener("click", startSession);
+  document.getElementById("timerStart").addEventListener("click", toggleTimer);
+  document.getElementById("timerReset").addEventListener("click", function(){ resetTimer(state.timer.duration); });
+  document.getElementById("finishSession").addEventListener("click", finishSession);
+
+  // ---------- TELEGRAM (optional, no-op outside Telegram) ----------
+  try{
+    if(window.Telegram && window.Telegram.WebApp){
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+  }catch(e){}
+
+  // ---------- BOOT ----------
+  function boot(){
+    renderPresets();
+    resetTimer(600);
+    renderHome();
+    showView("home");
+  }
+
+  fetch("data.json").then(function(r){ return r.json(); }).then(function(json){
+    DATA = json;
+    boot();
+  }).catch(function(err){
+    document.getElementById("view-home").innerHTML =
+      '<div class="card empty-note">Не атрымалася загрузіць задачы. Паспрабуй абнавіць старонку.</div>';
+  });
+
+})();
+</script>
